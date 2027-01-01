@@ -24,24 +24,36 @@ Your agent never opens a transcript. It opens a JSON file with the findings, eac
 carrying a verbatim quote as evidence, a date, and a flag saying whether your notes already
 cover it.
 
-## Install
+## Start here
 
-Needs PowerShell 7 and [yt-dlp](https://github.com/yt-dlp/yt-dlp). Works on Windows, macOS
-and Linux.
+Two commands. The first one sets everything up, asks before it installs anything, and opens a
+sign-in window. The second one is the only command you need after that.
 
 ```bash
 git clone https://github.com/Abner-Machado/paydirt
 cd paydirt
-cp config/paydirt.example.json config/paydirt.json
-# edit config/paydirt.json: your channels, your notes folder, your executor CLI
-pwsh ./scripts/login.ps1          # once, a human signs in
-pwsh ./paydirt.ps1 -Status
+pwsh ./setup.ps1
+pwsh ./paydirt.ps1 -Run
 ```
 
-Then copy `skills/paydirt/` into wherever your agent loads skills from, so you can run the
+If you have never used a terminal, that is still all of it. `setup.ps1` checks your
+PowerShell version, offers to install yt-dlp through winget, brew, pipx or pip, writes your
+config, asks which channel you follow, finds an AI command line tool you already have, and
+opens the browser window for you to sign in. It ends by telling you whether you are ready.
+
+Something not working? `pwsh ./paydirt.ps1 -Doctor` lists what is missing next to the exact
+command that fixes each one. It is written to be read by a person who has never seen this
+repository, and by an AI agent that was handed it with no other context.
+
+Copy `skills/paydirt/` into wherever your agent loads skills from, and you can then run the
 whole thing by typing `/paydirt`.
 
-## Run
+### What it needs
+
+PowerShell 7, yt-dlp, a browser you already have, and any command line AI tool with a free
+tier. Works on Windows, macOS and Linux. No API key, no paid tier, nothing to sign up for.
+
+### The individual stages, for when one of them fails
 
 ```bash
 pwsh ./paydirt.ps1 -Index        # list what your notes already cover
@@ -114,5 +126,6 @@ outcome available.
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
 
 

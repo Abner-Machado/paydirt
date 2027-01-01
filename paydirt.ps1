@@ -28,6 +28,8 @@
 #>
 [CmdletBinding()]
 param(
+  [switch]$Doctor,
+  [switch]$Run,
   [switch]$Status,
   [switch]$Index,
   [switch]$Discover,
@@ -46,9 +48,10 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 if (-not $Config) { $Config = Join-Path $Root "config/paydirt.json" }
+# First run creates the config instead of scolding you about it. Editing it comes later.
 if (-not (Test-Path $Config)) {
-  $sample = Join-Path $Root "config/paydirt.example.json"
-  throw "No config at $Config. Copy $sample to config/paydirt.json and edit it."
+  Copy-Item (Join-Path $Root "config/paydirt.example.json") $Config
+  Write-Host "Created config/paydirt.json from the example. Put your own channels in it when you can."
 }
 $cfg = Get-Content $Config -Raw | ConvertFrom-Json
 
@@ -67,6 +70,26 @@ $KnownFile  = Join-Path $State "known.txt"
 $StuckFile  = Join-Path $Work "NEEDS-A-DECISION.md"
 $Profile    = Resolve-Dir $cfg.browserProfileDir
 $Brief      = Resolve-Dir $cfg.briefing
+$Family     = if ($cfg.browserFamily) { $cfg.browserFamily } else { "chrome" }
+
+# A browser holds Default/Network/Cookies open while it runs, and yt-dlp then fails with
+# "Could not copy Chrome cookie database" - the same message as the app-bound encryption wall,
+# which makes it easy to misdiagnose. Nothing here touches your everyday windows: only
+# processes whose command line names THIS profile directory are closed.
+function Stop-ProfileHolders {
+  param([string]$Dir)
+  $closed = 0
+  if ($IsWindows -or $env:OS -eq "Windows_NT") {
+    $procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+             Where-Object { $_.CommandLine -and $_.CommandLine -like "*$Dir*" -and $_.ProcessId -ne $PID }
+    foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue; $closed++ }
+  } else {
+    $out = & pgrep -f ([regex]::Escape($Dir)) 2>$null
+    foreach ($procId in @($out)) { if ($procId) { & kill -9 $procId 2>$null; $closed++ } }
+  }
+  if ($closed -gt 0) { Start-Sleep -Seconds 3 }
+  return $closed
+}
 
 foreach ($d in @($Work, $Transcripts, $Findings, $State)) {
   if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
@@ -161,6 +184,8 @@ if ($Transcribe) {
     "browser profile has no session. Run scripts/login.ps1 once, then this runs unattended forever."
     return
   }
+  $freed = Stop-ProfileHolders -Dir $Profile
+  if ($freed -gt 0) { Write-Host "closed $freed process(es) holding the profile, so the cookie jar can be read" }
   $tmp = Join-Path $State "vtt"
   New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
@@ -172,7 +197,7 @@ if ($Transcribe) {
     # --ignore-no-formats-error is not optional. With --skip-download yt-dlp still evaluates
     # video formats and aborts with "Requested format is not available" before writing any
     # subtitle file. Measured 2027-01-01 against a signed-in profile.
-    & yt-dlp --cookies-from-browser "chromium:$Profile" `
+    & yt-dlp --cookies-from-browser "${Family}:$Profile" `
              --skip-download --ignore-no-formats-error --write-auto-subs --write-subs `
              --sub-langs $cfg.subtitleLangs --sub-format vtt `
              --print-to-file "%(id)s|%(title)s|%(channel)s|%(upload_date)s|%(duration)s" "$tmp/$($v.id).meta" `
@@ -284,5 +309,76 @@ if ($Sweep) {
   return
 }
 
-"nothing to do. try -Status, -Index, -Discover, -Transcribe, -Refine or -Sweep"
+# ------------------------------------------------------------------ DOCTOR
+# Written for two readers who both lack context: a person who has never seen this repo, and
+# an AI agent asked to "make it work". Every line says what is wrong AND the exact command
+# that fixes it, so neither has to guess.
+if ($Doctor) {
+  $blocked = $false
+  function Say($ok, $what, $fix) {
+    if ($ok) { "  OK    $what" }
+    else { $script:blocked = $true; "  FIX   $what"; "        -> $fix" }
+  }
+  "paydirt doctor"
+  ""
+  Say ($PSVersionTable.PSVersion.Major -ge 7) `
+      "PowerShell 7 or newer (found $($PSVersionTable.PSVersion))" `
+      "install PowerShell 7: https://aka.ms/powershell and run this with pwsh, not powershell"
+
+  $ytdlp = Get-Command yt-dlp -ErrorAction SilentlyContinue
+  Say ([bool]$ytdlp) "yt-dlp on PATH" `
+      "winget install yt-dlp.yt-dlp   (macOS: brew install yt-dlp, Linux: pipx install yt-dlp)"
+
+  $hasProfile = Test-Path (Join-Path $Profile "Default")
+  Say $hasProfile "browser profile signed in ($Profile)" `
+      "pwsh ./scripts/login.ps1   then sign in once and close the window"
+
+  Say ([bool]$cfg.browserFamily) "browser family recorded in config (for --cookies-from-browser)" `
+      "pwsh ./scripts/login.ps1   it detects the browser and writes this for you"
+
+  $exec = Get-Command $cfg.executor.primary.command -ErrorAction SilentlyContinue
+  Say ([bool]$exec) "executor '$($cfg.executor.primary.command)' on PATH" `
+      "install it, or edit config/paydirt.json and point executor.primary.command at any CLI you already have"
+
+  if ($cfg.executor.fallback) {
+    $fb = Get-Command $cfg.executor.fallback.command -ErrorAction SilentlyContinue
+    if ($fb) { "  OK    fallback '$($cfg.executor.fallback.command)' on PATH" }
+    else { "  NOTE  fallback '$($cfg.executor.fallback.command)' not found. Not fatal: you lose the safety net when the primary runs out of quota." }
+  }
+
+  $realSources = @($cfg.sources | Where-Object { $_.url -notlike "*SomeChannel*" })
+  Say ($realSources.Count -gt 0) "at least one real channel in config ($($realSources.Count) found)" `
+      "edit config/paydirt.json and replace the example channel with one you actually follow"
+
+  $notes = @($cfg.memory.readFrom | Where-Object { Test-Path (Resolve-Dir $_) })
+  Say ($notes.Count -gt 0) "notes folder exists, for the already-known check" `
+      "edit memory.readFrom in config/paydirt.json to a folder of markdown notes you keep"
+  ""
+  if ($blocked) { "Not ready yet. Fix the FIX lines above, then run -Doctor again."; exit 1 }
+  "Ready. Run:  pwsh ./paydirt.ps1 -Run"
+  exit 0
+}
+
+# --------------------------------------------------------------------- RUN
+# One command for the whole thing. Stops with a reason a human can act on, never silently.
+if ($Run) {
+  & $PSCommandPath -Doctor -Config $Config | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    "Something is missing. Details:"
+    & $PSCommandPath -Doctor -Config $Config
+    return
+  }
+  foreach ($stage in @("Index", "Discover", "Transcribe", "Refine", "Sweep")) {
+    "== $stage =="
+    & $PSCommandPath -Config $Config "-$stage" -Max $Max -RoundCap $RoundCap -MinSeconds $MinSeconds -RetainDays $RetainDays
+  }
+  ""
+  "Findings are in $Findings. Your agent reads those, verifies them, and writes the notes."
+  if (Test-Path $StuckFile) { "The executor left a note in $StuckFile. Read it." }
+  return
+}
+"nothing to do. try -Run for everything, or -Doctor to see what is missing."
+
+
+
 

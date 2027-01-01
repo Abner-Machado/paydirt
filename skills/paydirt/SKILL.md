@@ -19,6 +19,24 @@ point. You read `<workDir>/findings/*.json`, which is small on purpose.
 
 ## Run it
 
+    pwsh ./paydirt.ps1 -Doctor
+
+It exits 0 when everything is in place, and 1 listing what is missing next to the exact
+command that fixes it. Do not carry on past exit 1: that is how a missing sign-in gets
+discovered halfway through a run instead of before it.
+
+Nothing set up yet? `pwsh ./setup.ps1` installs what is missing, writes the config, and opens
+the sign-in window.
+
+Clean exit? One line does everything:
+
+    pwsh ./paydirt.ps1 -Run
+
+That runs index, discover, transcribe, refine and sweep in order, and stops with a reason.
+The individual stages below are for resuming one piece after something failed.
+
+## Status, when you need the detail
+
     pwsh ./paydirt.ps1 -Status
 
 Read the output first and branch on it.
@@ -80,4 +98,5 @@ productive is the worst outcome available to you.
 Read a transcript. Download a video. Retry an executor that reported no quota. Write a secret
 into a note. Agree with a finding out of politeness: if the tool is worse than what the user
 already runs, say so, with the cost in hours and money.
+
 

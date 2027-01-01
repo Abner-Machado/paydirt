@@ -87,17 +87,40 @@ Portuguese channel gets transcribed from YouTube's machine translation. Machine 
 mangles exactly what this project hunts for: proper nouns, repository names, model names.
 State the preference order explicitly and never sort by file name.
 
+## 12. Assuming every Chrome profile is sealed
+
+This one is a belief, not an error message, and it sent the first version of this project
+down a 436 MB detour: it shipped depending on the Chromium that Playwright downloads, which
+nobody has unless they install it.
+
+Measured on 2027-01-01. A profile created fresh by the user's own installed Chrome 159, with
+`--user-data-dir`, has **no** `app_bound_encrypted_key` in its `Local State`, and yt-dlp reads
+it happily:
+
+    Extracted 10 cookies from chrome
+
+App-bound encryption lands on a profile the browser has already sealed, which is every
+everyday profile. A brand new profile of the same binary is plain. So there is no need for a
+second browser: `scripts/login.ps1` uses whatever is already installed, in its own profile,
+and writes the family name into the config so yt-dlp gets `--cookies-from-browser chrome:...`,
+`brave:...` or `firefox:...` without anybody guessing.
+
 ## What is left, and why this project does it that way
 
-A dedicated automation browser profile, signed in once by a human.
+A separate profile of the browser you already have, signed in once by a human.
 
-That profile is driven by a fresh Chromium, so it is not sealed with app-bound encryption,
-and yt-dlp reads its cookie jar directly with `--cookies-from-browser chromium:<path>`. After
-that single sign-in, everything runs unattended for as long as the session lives. No API key,
-no paid tier, no video file ever written to disk, and no captions passing through the
-expensive model.
+`scripts/login.ps1` finds Chrome, Brave, Edge, Vivaldi, Chromium or Firefox, whichever is
+installed, makes a profile that belongs to paydirt alone, and opens YouTube in it. That
+profile carries no app-bound key, so yt-dlp reads its cookie jar directly. Your everyday
+windows, tabs and extensions are never touched, and nothing extra is downloaded.
 
-If you find a twelfth thing that does not work, add it here with the exact error text. The list
+After that single sign-in everything runs unattended for as long as the session lives. No API
+key, no paid tier, no video written to disk, and no captions passing through the expensive
+model. `paydirt.ps1 -Transcribe` even closes the leftover processes of that one profile by
+itself, because a browser left open locks the cookie file.
+
+If you find a thirteenth thing that does not work, add it here with the exact error text. The list
 is the most valuable file in the repository.
+
 
 
