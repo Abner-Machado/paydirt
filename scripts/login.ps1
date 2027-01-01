@@ -23,10 +23,12 @@ New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
 
 # Prefer a Chromium that Playwright already downloaded; fall back to one on PATH.
 $candidates = @()
-$candidates += Get-ChildItem "$env:LOCALAPPDATA/ms-playwright/chromium-*/chrome-win/chrome.exe" -ErrorAction SilentlyContinue
-$candidates += Get-ChildItem "$env:HOME/Library/Caches/ms-playwright/chromium-*/chrome-mac/Chromium.app/Contents/MacOS/Chromium" -ErrorAction SilentlyContinue
-$candidates += Get-ChildItem "$env:HOME/.cache/ms-playwright/chromium-*/chrome-linux/chrome" -ErrorAction SilentlyContinue
-$browser = $candidates | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+$candidates += Get-ChildItem "$env:LOCALAPPDATA/ms-playwright" -Recurse -Filter "chrome.exe" -ErrorAction SilentlyContinue
+$candidates += Get-ChildItem "$env:HOME/Library/Caches/ms-playwright" -Recurse -Filter "Chromium" -ErrorAction SilentlyContinue
+$candidates += Get-ChildItem "$env:HOME/.cache/ms-playwright" -Recurse -Filter "chrome" -ErrorAction SilentlyContinue
+# Playwright renames the folder between builds (chrome-win became chrome-win64), so the
+# search is recursive for the binary instead of a fixed path that rots.
+$browser = $candidates | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 if (-not $browser) {
   foreach ($n in @("chromium", "chromium-browser", "chrome", "google-chrome")) {
     $c = Get-Command $n -ErrorAction SilentlyContinue
@@ -42,3 +44,4 @@ Write-Host "Profile: $profileDir"
 Write-Host "Browser: $browser"
 
 & $browser --user-data-dir="$profileDir" --no-first-run --no-default-browser-check "https://www.youtube.com/" | Out-Null
+
