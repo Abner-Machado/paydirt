@@ -1,0 +1,16 @@
+# your own config, which names your channels and your notes folder
+config/paydirt.json
+
+# the signed-in browser profile. Never commit this: it holds a live session.
+.paydirt-profile/
+*-profile/
+
+# work area: transcripts, findings, state
+.paydirt-work/
+*-work/
+
+# noise
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

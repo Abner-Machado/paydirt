@@ -1,0 +1,38 @@
+{
+  "_comment": "Copy to config/paydirt.json and edit. Paths may be absolute or relative to the repo root.",
+
+  "workDir": ".paydirt-work",
+  "browserProfileDir": ".paydirt-profile",
+  "briefing": "config/briefing.example.md",
+  "subtitleLangs": "en.*,pt.*",
+
+  "sources": [
+    {
+      "id": "example-channel",
+      "url": "https://www.youtube.com/@SomeChannel/videos",
+      "topic": "local models, new tooling",
+      "enabled": true
+    }
+  ],
+
+  "memory": {
+    "_comment": "Folders of markdown notes that already exist. paydirt reads only the file NAMES from here, to tell the executor what is already known. It never writes to them: your agent does that, after verifying.",
+    "readFrom": ["../my-notes"],
+    "recursive": false
+  },
+
+  "executor": {
+    "_comment": "Any CLI that can read a file and write a file. {{TASK}} is the prompt, {{DIR}} is the work directory. Two examples below; pick one and delete the other.",
+
+    "primary": {
+      "command": "agy",
+      "args": ["-p", "{{TASK}}", "--model", "gemini-4-hydrogen-medium", "--mode", "auto", "--add-dir", "{{DIR}}", "--print-timeout", "600s"],
+      "quotaPattern": "quota|Individual quota reached|rate limit|RESOURCE_EXHAUSTED"
+    },
+
+    "fallback": {
+      "command": "opencode",
+      "args": ["run", "{{TASK}}"]
+    }
+  }
+}
