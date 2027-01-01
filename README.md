@@ -73,7 +73,7 @@ without stopping.
 
 ## Read this before you try a shortcut
 
-[`docs/WHAT-DOES-NOT-WORK.md`](docs/WHAT-DOES-NOT-WORK.md) lists eight routes that look
+[`docs/WHAT-DOES-NOT-WORK.md`](docs/WHAT-DOES-NOT-WORK.md) lists eleven routes that look
 obvious and are dead, with the exact error each one returns. Cookie-free yt-dlp, reading your
 everyday Chrome's cookie jar, the anonymous transcript API, page-side clipboard, page-side
 fetch to localhost, and asking a CLI agent to watch the video. All measured, none of them
@@ -114,4 +114,5 @@ outcome available.
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
 

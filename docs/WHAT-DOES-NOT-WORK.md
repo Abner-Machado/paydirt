@@ -58,6 +58,35 @@ search only. CLI agents generally expose search, not video ingestion. The Gemini
 ingest a YouTube URL through `file_data.file_uri`, but that needs an API key and the free tier
 caps at 8 hours of video per day, which is a different architecture with a different bill.
 
+## 9. `--skip-download` alone, once the cookies finally work
+
+    ERROR: [youtube] <id>: Requested format is not available.
+    WARNING: Only images are available for download.
+
+This one bites after you have solved everything else, which makes it the cruellest of the lot. With a signed-in profile the bot check is gone and yt-dlp reports
+`Downloading subtitles: pt-orig, pt, pt-PT, en-orig, en`, then aborts before writing a single
+file, because it still evaluates video formats and this account is in YouTube's SABR-only
+streaming experiment. `--ignore-no-formats-error` is required, not optional.
+
+Two harmless warnings keep showing up alongside it and can be ignored: the `n challenge`
+solver failing under Deno, and a PO token provider not answering on `127.0.0.1:4416`.
+Subtitles do not need either one.
+
+## 10. Reading the cookie jar while that browser is open
+
+    ERROR: Could not copy Chrome cookie database.
+
+Same message as number 2, different cause, and easy to misread as the app-bound encryption
+wall coming back. It is only a file lock: Chromium holds `Default/Network/Cookies` while it
+runs. Close the automation window after signing in. The pipeline never needs it open again.
+
+## 11. Picking the caption track alphabetically
+
+`Sort-Object Name | Select-Object -First 1` picks `en-orig` ahead of `pt-orig`, so a
+Portuguese channel gets transcribed from YouTube's machine translation. Machine translation
+mangles exactly what this project hunts for: proper nouns, repository names, model names.
+State the preference order explicitly and never sort by file name.
+
 ## What is left, and why this project does it that way
 
 A dedicated automation browser profile, signed in once by a human.
@@ -68,5 +97,7 @@ that single sign-in, everything runs unattended for as long as the session lives
 no paid tier, no video file ever written to disk, and no captions passing through the
 expensive model.
 
-If you find a ninth thing that does not work, add it here with the exact error text. The list
+If you find a twelfth thing that does not work, add it here with the exact error text. The list
 is the most valuable file in the repository.
+
+

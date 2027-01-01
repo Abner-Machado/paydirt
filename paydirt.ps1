@@ -169,13 +169,24 @@ if ($Transcribe) {
     if (Test-Path $out) { Write-Host "[skip] $($v.id)"; continue }
     Write-Host "[transcribe] $($v.id)"
 
+    # --ignore-no-formats-error is not optional. With --skip-download yt-dlp still evaluates
+    # video formats and aborts with "Requested format is not available" before writing any
+    # subtitle file. Measured 2027-01-01 against a signed-in profile.
     & yt-dlp --cookies-from-browser "chromium:$Profile" `
-             --skip-download --write-auto-subs --write-subs `
+             --skip-download --ignore-no-formats-error --write-auto-subs --write-subs `
              --sub-langs $cfg.subtitleLangs --sub-format vtt `
              --print-to-file "%(id)s|%(title)s|%(channel)s|%(upload_date)s|%(duration)s" "$tmp/$($v.id).meta" `
              -o "$tmp/%(id)s.%(ext)s" $v.url 2>&1 | Out-Null
 
-    $vtt = Get-ChildItem $tmp -Filter "$($v.id)*.vtt" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1
+    # Explicit preference. A "-orig" track is the language actually spoken in the video; the
+    # others are YouTube machine translations, which mangle tool names. Alphabetical order
+    # would pick en-orig over pt-orig, so do not sort by name.
+    $vtt = $null
+    foreach ($pref in @($cfg.subtitlePreference)) {
+      $vtt = Get-ChildItem $tmp -Filter "$($v.id).$pref.vtt" -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($vtt) { break }
+    }
+    if (-not $vtt) { $vtt = Get-ChildItem $tmp -Filter "$($v.id)*.vtt" -ErrorAction SilentlyContinue | Select-Object -First 1 }
     if (-not $vtt) { Write-Host "  no captions available"; continue }
 
     $kept = New-Object System.Collections.Generic.List[string]
@@ -274,3 +285,4 @@ if ($Sweep) {
 }
 
 "nothing to do. try -Status, -Index, -Discover, -Transcribe, -Refine or -Sweep"
+

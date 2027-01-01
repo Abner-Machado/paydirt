@@ -4,7 +4,9 @@
   "workDir": ".paydirt-work",
   "browserProfileDir": ".paydirt-profile",
   "briefing": "config/briefing.example.md",
-  "subtitleLangs": "en.*,pt.*",
+  "subtitleLangs": "en-orig,pt-orig",
+  "_subtitlePreference": "Order matters. A -orig track is the language spoken in the video; the rest are YouTube machine translations that mangle tool names.",
+  "subtitlePreference": ["en-orig", "pt-orig", "en", "pt"],
 
   "sources": [
     {
@@ -36,3 +38,4 @@
     }
   }
 }
+
