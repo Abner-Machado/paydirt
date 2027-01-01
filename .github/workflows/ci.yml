@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell:
+    # Every .ps1 is parsed on both platforms. paydirt targets PowerShell 7, which is
+    # cross-platform, so a script that only parses on Windows is a script with a
+    # hidden assumption in it.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse every script
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $_.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $bad++
+              Write-Host "FAIL $($_.Name)"
+              $errors | ForEach-Object { Write-Host "     $($_.Message)" }
+            } else {
+              Write-Host "ok   $($_.Name)"
+            }
+          }
+          if ($bad -gt 0) { exit 1 }
+
+      - name: Every entry point declares the PowerShell it needs
+        shell: pwsh
+        run: |
+          # paydirt.ps1 ran for a day without this line. Someone starting it with
+          # Windows PowerShell 5 got a parse error instead of a sentence telling them
+          # which shell to use.
+          $missing = @()
+          foreach ($f in @('paydirt.ps1', 'setup.ps1')) {
+            $text = Get-Content $f -Raw
+            if ($text -notmatch '(?m)^#Requires -Version 7' -and
+                $text -notmatch 'PSVersionTable\.PSVersion\.Major') {
+              $missing += $f
+            }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Host "no PowerShell 7 guard in: $($missing -join ', ')"
+            exit 1
+          }
+          Write-Host "every entry point states the shell it needs"
+
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          # Errors fail the build. Warnings are printed and do not, because a gate
+          # that can never go green stops being read.
+          $all = Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error, Warning
+          $all | Format-Table -AutoSize | Out-String | Write-Host
+          $errors = @($all | Where-Object Severity -eq 'Error')
+          Write-Host "$($errors.Count) error(s), $(@($all).Count - $errors.Count) warning(s)"
+          if ($errors.Count -gt 0) { exit 1 }
+
+  config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The example config parses, and holds no secret
+        shell: pwsh
+        run: |
+          $cfg = Get-Content config/paydirt.example.json -Raw | ConvertFrom-Json
+          Write-Host "config/paydirt.example.json parses"
+          # A real config is gitignored. If one ever gets committed, fail here rather
+          # than after it is public.
+          if (Test-Path config/paydirt.json) {
+            $tracked = git ls-files config/paydirt.json
+            if ($tracked) { Write-Host "config/paydirt.json is tracked; it must not be"; exit 1 }
+          }
+          Write-Host "no live config is tracked"

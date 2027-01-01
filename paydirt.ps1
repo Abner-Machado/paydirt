@@ -1,3 +1,4 @@
+#Requires -Version 7.0
 <#
 .SYNOPSIS
   paydirt - turn the creators you already follow into memory your coding agent can read.
